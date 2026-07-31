@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Horror School Corridor Chase</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Three.js Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Creepster&family=Orbitron:wght@500;700;900&family=Noto+Sans+KR:wght@400;700;900&display=swap');
+
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #020302;
+            color: #d1d5db;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        .font-creepster {
+            font-family: 'Creepster', cursive;
+        }
+
+        .font-orbitron {
+            font-family: 'Orbitron', sans-serif;
+        }
+
+        /* Dark Horror Vignette Overlay */
+        .vignette {
+            background: radial-gradient(circle, transparent 40%, rgba(2, 4, 2, 0.95) 90%);
+            pointer-events: none;
+        }
+
+        /* Eyelid closing animation */
+        .eyelid {
+            position: absolute;
+            left: 0;
+            width: 100%;
+            height: 50%;
+            background-color: #000000;
+            z-index: 90;
+            transition: transform 0.8s cubic-bezier(0.77, 0, 0.175, 1);
+            pointer-events: none;
+        }
+
+        #eyelid-top { top: 0; transform: translateY(-100%); }
+        #eyelid-bottom { bottom: 0; transform: translateY(100%); }
+
+        .eyes-closed #eyelid-top { transform: translateY(0%); }
+        .eyes-closed #eyelid-bottom { transform: translateY(0%); }
+
+        .btn-horror {
+            background: linear-gradient(135deg, #18231c 0%, #080f0a 100%);
+            border: 1px solid #283a2d;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.8);
+            transition: all 0.2s ease;
+        }
+
+        .btn-horror:hover {
+            border-color: #ef4444;
+            box-shadow: 0 0 20px rgba(239, 68, 68, 0.5);
+            transform: translateY(-2px);
+        }
+
+        .glow-red { text-shadow: 0 0 14px rgba(239, 68, 68, 0.9); }
+        .glow-green { text-shadow: 0 0 12px rgba(34, 197, 94, 0.7); }
+    </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden">
+
+    <!-- 3D Canvas -->
+    <canvas id="gameCanvas" class="absolute inset-0 w-full h-full block z-0"></canvas>
+
+    <!-- Overlay Effects -->
+    <div class="vignette absolute inset-0 z-10"></div>
+
+    <!-- Eyelid Animation -->
+    <div id="eyelid-container" class="absolute inset-0 pointer-events-none">
+        <div id="eyelid-top" class="eyelid"></div>
+        <div id="eyelid-bottom" class="eyelid"></div>
+    </div>
+
+    <!-- Main UI Menu -->
+    <div id="main-menu" class="absolute inset-0 z-30 flex flex-col items-center justify-between p-6 sm:p-10 bg-black/90 backdrop-blur-md transition-opacity duration-500">
+        <div class="text-center mt-6 sm:mt-10">
+            <div class="inline-block px-3 py-1 bg-red-950/80 border border-red-600/50 rounded-full text-red-400 text-xs font-bold uppercase tracking-widest mb-3">
+                <i class="fa-solid fa-ghost mr-1 text-red-500"></i> K-HORROR SCHOOL CORRIDOR CHASE
+            </div>
+            <h1 class="text-4xl sm:text-6xl font-black font-creepster tracking-wider text-red-600 glow-red uppercase">
+                심야의 폐교 복도 추격전
+            </h1>
+            <p class="text-sm sm:text-base text-gray-400 mt-2 font-medium">
+                어둠과 기괴한 형광등 불빛이 일렁이는 학교 복도에서 귀신/탈주자를 추격하십시오!
+            </p>
+        </div>
+
+        <div class="w-full max-w-xl bg-stone-900/90 border border-emerald-950 rounded-2xl p-6 shadow-2xl space-y-6">
+            <div>
+                <label class="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-3 text-center">
+                    난이도 선택 (도망자 속도)
+                </label>
+                <div class="grid grid-cols-3 gap-3">
+                    <button id="diff-easy" onclick="setDifficulty('easy')" class="btn-horror py-3 px-4 rounded-xl font-bold text-sm text-gray-300 border-emerald-900">
+                        <i class="fa-solid fa-gauge-simple mr-1 text-emerald-400"></i> 쉬움
+                    </button>
+                    <button id="diff-normal" onclick="setDifficulty('normal')" class="btn-horror py-3 px-4 rounded-xl font-bold text-sm text-white border-red-700 bg-red-950/40">
+                        <i class="fa-solid fa-gauge-med mr-1 text-amber-400"></i> 보통
+                    </button>
+                    <button id="diff-hard" onclick="setDifficulty('hard')" class="btn-horror py-3 px-4 rounded-xl font-bold text-sm text-gray-300 border-emerald-900">
+                        <i class="fa-solid fa-gauge-high mr-1 text-red-500"></i> 어려움
+                    </button>
+                </div>
+            </div>
+
+            <div class="bg-black/80 border border-stone-800 rounded-xl p-4 text-xs sm:text-sm text-gray-300 space-y-2">
+                <div class="font-bold text-red-500 uppercase text-xs mb-1 border-b border-stone-800 pb-1">
+                    <i class="fa-solid fa-keyboard mr-1"></i> 복도 조작법
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 font-mono text-slate-300">
+                    <div><span class="text-red-400 font-bold">W</span> : 앞으로 전진</div>
+                    <div><span class="text-red-400 font-bold">W + Shift</span> : 고속 대시</div>
+                    <div><span class="text-red-400 font-bold">W + Space</span> : 점프</div>
+                    <div><span class="text-red-400 font-bold">W + Ctrl</span> : 슬라이딩</div>
+                    <div><span class="text-red-400 font-bold">A / D</span> : 좌 / 우 이동</div>
+                    <div><span class="text-red-400 font-bold">S</span> : 후진</div>
+                </div>
+            </div>
+
+            <div id="best-record" class="text-center text-xs font-mono text-red-400 glow-red">
+                최고 포획 시간: 없음
+            </div>
+        </div>
+
+        <div class="text-center mb-6 w-full max-w-sm">
+            <button onclick="startChaseGame()" class="w-full py-4 bg-red-800 hover:bg-red-700 active:bg-red-900 text-white font-black text-lg sm:text-xl rounded-2xl shadow-lg shadow-red-950/80 tracking-wider transition transform hover:scale-105 active:scale-95 uppercase font-orbitron">
+                <i class="fa-solid fa-skull mr-2"></i> 수색 개시 (START)
+            </button>
+        </div>
+    </div>
+
+    <!-- 1초 경고 Overlay -->
+    <div id="start-warning" class="hidden absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/60 pointer-events-none">
+        <div class="text-red-500 font-black text-3xl sm:text-5xl font-creepster tracking-widest glow-red text-center px-4">
+            <i class="fa-solid fa-triangle-exclamation block mb-3 text-5xl text-red-600 animate-pulse"></i>
+            TARGET ESCAPING!
+            <div class="text-gray-300 text-base sm:text-xl font-sans font-bold mt-2">
+                도주자 도주시작 (1초 후 추격)
+            </div>
+        </div>
+    </div>
+
+    <!-- HUD -->
+    <div id="game-hud" class="hidden absolute inset-0 z-20 pointer-events-none p-4 sm:p-6 flex flex-col justify-between">
+        <div class="flex items-start justify-between">
+            <div class="bg-black/90 border border-red-900/60 rounded-xl px-4 py-3 backdrop-blur-md">
+                <div class="text-xs text-stone-400 font-bold uppercase tracking-wider">도주자와의 거리</div>
+                <div id="distance-display" class="text-2xl sm:text-3xl font-black font-orbitron text-red-500 glow-red">
+                    15.0 m
+                </div>
+            </div>
+
+            <div class="bg-black/90 border border-stone-800 rounded-xl px-6 py-3 backdrop-blur-md text-center">
+                <div class="text-xs text-stone-400 font-bold uppercase tracking-wider">추격 시간</div>
+                <div id="time-display" class="text-2xl sm:text-3xl font-black font-orbitron text-emerald-400 glow-green">
+                    00:00.0
+                </div>
+            </div>
+
+            <div class="bg-black/90 border border-emerald-950/80 rounded-xl px-4 py-3 backdrop-blur-md text-right">
+                <div class="text-xs text-stone-400 font-bold uppercase tracking-wider">탈출구까지 거리</div>
+                <div id="portal-dist-display" class="text-2xl sm:text-3xl font-black font-orbitron text-teal-400">
+                    1200 m
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Game Over / Victory Modal -->
+    <div id="result-screen" class="hidden absolute inset-0 z-[100] flex flex-col items-center justify-center p-6 bg-black/95 transition-opacity duration-700">
+        <div class="max-w-md w-full bg-stone-900 border border-red-900/80 rounded-2xl p-8 text-center space-y-6 shadow-2xl">
+            <div id="result-icon-container" class="w-20 h-20 mx-auto rounded-full flex items-center justify-center bg-red-950/80 border border-red-600/50 text-red-500 text-4xl">
+                <i id="result-icon" class="fa-solid fa-skull"></i>
+            </div>
+
+            <div>
+                <h2 id="result-title" class="text-3xl sm:text-4xl font-black font-creepster tracking-wider text-red-500 glow-red">
+                    추격 실패
+                </h2>
+                <p id="result-desc" class="text-sm text-gray-400 mt-2 font-medium">
+                    도주자가 어둠 속으로 사라졌습니다.
+                </p>
+            </div>
+
+            <div class="bg-black/80 border border-stone-800 rounded-xl p-4 space-y-2 text-sm font-mono text-gray-300">
+                <div class="flex justify-between">
+                    <span class="text-gray-500">기록:</span>
+                    <span id="final-time" class="text-emerald-400 font-bold">00:00.0</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-500">난이도:</span>
+                    <span id="final-diff" class="text-white font-bold">보통</span>
+                </div>
+            </div>
+
+            <div class="space-y-3 pt-2">
+                <button onclick="restartChaseGame()" class="w-full py-3.5 bg-red-800 hover:bg-red-700 active:bg-red-900 text-white font-bold rounded-xl shadow-lg transition">
+                    <i class="fa-solid fa-rotate-right mr-2"></i> 재도전하기
+                </button>
+                <button onclick="showMainMenu()" class="w-full py-3 bg-stone-800 hover:bg-stone-700 text-gray-300 font-bold rounded-xl transition">
+                    <i class="fa-solid fa-house mr-2"></i> 메인 메뉴로
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let scene, camera, renderer;
+        let isGameRunning = false;
+        let playerCanMove = false;
+        let chaseElapsedTime = 0;
+        let startCountTimer = 0;
+        let selectedDifficulty = 'normal';
+
+        let bestTime = localStorage.getItem('horror_school_best') ? parseFloat(localStorage.getItem('horror_school_best')) : null;
+
+        const CORRIDOR_LENGTH = 1200; // Straight school corridor Z: 0 to -1200
+        const CORRIDOR_WIDTH = 5.2;   // School hallway width
+
+        // Fluorescent Lamp meshes for subtle flicker effect
+        let fluorescentLamps = [];
+
+        // Suspect State & Physics
+        let suspect = {
+            x: 0,
+            y: 0,
+            z: -15.0,
+            speed: 45.75,
+            mesh: null,
+            leftArm: null,
+            rightArm: null,
+            leftLeg: null,
+            rightLeg: null,
+            head: null
+        };
+
+        // 1st Person Player State
+        let player = {
+            x: 0,
+            y: 0,
+            z: 0,
+            speed: 45.0,
+            slideSpeed: 52.0,
+            eyeHeight: 1.7,
+            slideEyeHeight: 0.8,
+            jumpForce: 8.0,
+            isGrounded: true,
+            vy: 0,
+            runBob: 0
+        };
+
+        let leftArm, rightArm, armGroup;
+        let portalMesh;
+
+        let keys = { w: false, a: false, s: false, d: false, shift: false, space: false, ctrl: false };
+        let clock = new THREE.Clock();
+
+        // Audio Synth Context for creepy ambiance
+        let audioCtx = null;
+        let ambientOsc = null;
+
+        window.onload = function() {
+            initThreeJS();
+            updateBestRecordUI();
+            setupEventListeners();
+            animate();
+        };
+
+        function initThreeJS() {
+            const container = document.getElementById('gameCanvas');
+            scene = new THREE.Scene();
+            
+            // Dark creepy greenish fog and background
+            scene.background = new THREE.Color(0x020503);
+            scene.fog = new THREE.FogExp2(0x030604, 0.012);
+
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 350);
+
+            renderer = new THREE.WebGLRenderer({ canvas: container, antialias: true, powerPreference: "high-performance" });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+
+            // [50% REDUCED LIGHTING SETUP]
+            // 1. Ambient Light reduced by 50%: 0.85 -> 0.42 (pale eerie greenish tint)
+            const ambientLight = new THREE.AmbientLight(0x99ccaa, 0.42);
+            scene.add(ambientLight);
+
+            // 2. Flashlight on Player camera reduced by 50%: 1.8 -> 0.9
+            const headLight = new THREE.PointLight(0xe6f5ff, 0.9, 28);
+            camera.add(headLight);
+
+            createPlayerArms();
+            buildHorrorSchoolCorridor();
+            buildDetailedHumanoidSuspect();
+            buildPortal();
+
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function createPlayerArms() {
+            armGroup = new THREE.Group();
+            const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x1a2620, roughness: 0.7 });
+            const gloveMat = new THREE.MeshStandardMaterial({ color: 0x0a0f0d, roughness: 0.5 });
+
+            // Left arm
+            leftArm = new THREE.Group();
+            const leftSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 0.45, 12), sleeveMat);
+            leftSleeve.rotation.x = Math.PI / 2.8;
+            leftArm.add(leftSleeve);
+
+            const leftHand = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.14), gloveMat);
+            leftHand.position.set(0, -0.15, -0.22);
+            leftArm.add(leftHand);
+            leftArm.position.set(-0.35, -0.28, -0.42);
+
+            // Right arm
+            rightArm = new THREE.Group();
+            const rightSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 0.45, 12), sleeveMat);
+            rightSleeve.rotation.x = Math.PI / 2.8;
+            rightArm.add(rightSleeve);
+
+            const rightHand = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.14), gloveMat);
+            rightHand.position.set(0, -0.15, -0.22);
+            rightArm.add(rightHand);
+            rightArm.position.set(0.35, -0.28, -0.42);
+
+            armGroup.add(leftArm);
+            armGroup.add(rightArm);
+
+            camera.add(armGroup);
+            scene.add(camera);
+        }
+
+        function buildHorrorSchoolCorridor() {
+            // Materials for K-Horror School Aesthetic (dirty pale green & dark green trim)
+            const wallUpperMat = new THREE.MeshStandardMaterial({ color: 0x3d4d42, roughness: 0.85 }); // Grimy green-gray classroom paint
+            const wallLowerMat = new THREE.MeshStandardMaterial({ color: 0x18281f, roughness: 0.7 });  // Dark green Dado wall trim
+            const trimMat = new THREE.MeshStandardMaterial({ color: 0x0f1813, roughness: 0.5 });
+            const floorMat = new THREE.MeshStandardMaterial({ color: 0x1e2421, roughness: 0.9 });     // Aged school floor tiles
+            const ceilingMat = new THREE.MeshStandardMaterial({ color: 0x181c1a, roughness: 0.9 });
+
+            // Fluorescent Tube Materials
+            const lampFrameMat = new THREE.MeshStandardMaterial({ color: 0x222a25, metalness: 0.6, roughness: 0.4 });
+            const lampTubeMat = new THREE.MeshStandardMaterial({
+                color: 0xccffee,
+                emissive: 0x88ddbb,
+                emissiveIntensity: 0.9, // Reduced glow intensity
+                roughness: 0.2
+            });
+
+            const height = 3.8;
+            const corridorGroup = new THREE.Group();
+
+            // Floor
+            const floorGeo = new THREE.BoxGeometry(CORRIDOR_WIDTH, 0.2, CORRIDOR_LENGTH + 40);
+            const floor = new THREE.Mesh(floorGeo, floorMat);
+            floor.position.set(0, -0.1, -(CORRIDOR_LENGTH / 2));
+            corridorGroup.add(floor);
+
+            // Ceiling
+            const ceilingGeo = new THREE.BoxGeometry(CORRIDOR_WIDTH, 0.2, CORRIDOR_LENGTH + 40);
+            const ceiling = new THREE.Mesh(ceilingGeo, ceilingMat);
+            ceiling.position.set(0, height + 0.1, -(CORRIDOR_LENGTH / 2));
+            corridorGroup.add(ceiling);
+
+            // Left Wall (Split into lower dark trim and upper pale wall)
+            const leftWallLower = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.2, CORRIDOR_LENGTH + 40), wallLowerMat);
+            leftWallLower.position.set(-CORRIDOR_WIDTH / 2 - 0.1, 0.6, -(CORRIDOR_LENGTH / 2));
+            corridorGroup.add(leftWallLower);
+
+            const leftWallUpper = new THREE.Mesh(new THREE.BoxGeometry(0.2, height - 1.2, CORRIDOR_LENGTH + 40), wallUpperMat);
+            leftWallUpper.position.set(-CORRIDOR_WIDTH / 2 - 0.1, 1.2 + (height - 1.2) / 2, -(CORRIDOR_LENGTH / 2));
+            corridorGroup.add(leftWallUpper);
+
+            const leftTrim = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.08, CORRIDOR_LENGTH + 40), trimMat);
+            leftTrim.position.set(-CORRIDOR_WIDTH / 2 - 0.08, 1.2, -(CORRIDOR_LENGTH / 2));
+            corridorGroup.add(leftTrim);
+
+            // Right Wall
+            const rightWallLower = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.2, CORRIDOR_LENGTH + 40), wallLowerMat);
+            rightWallLower.position.set(CORRIDOR_WIDTH / 2 + 0.1, 0.6, -(CORRIDOR_LENGTH / 2));
+            corridorGroup.add(rightWallLower);
+
+            const rightWallUpper = new THREE.Mesh(new THREE.BoxGeometry(0.2, height - 1.2, CORRIDOR_LENGTH + 40), wallUpperMat);
+            rightWallUpper.position.set(CORRIDOR_WIDTH / 2 + 0.1, 1.2 + (height - 1.2) / 2, -(CORRIDOR_LENGTH / 2));
+            corridorGroup.add(rightWallUpper);
+
+            const rightTrim = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.08, CORRIDOR_LENGTH + 40), trimMat);
+            rightTrim.position.set(CORRIDOR_WIDTH / 2 + 0.08, 1.2, -(CORRIDOR_LENGTH / 2));
+            corridorGroup.add(rightTrim);
+
+            // [50% REDUCED CEILING LIGHTS]
+            // Overhead Fluorescent Light Fixtures every 12m
+            const lampSpacing = 12.0;
+            fluorescentLamps = [];
+
+            for (let z = 10; z >= -CORRIDOR_LENGTH - 10; z -= lampSpacing) {
+                const lampGroup = new THREE.Group();
+                lampGroup.position.set(0, height - 0.08, z);
+
+                // Fixture Base Box
+                const fixtureBase = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.12, 2.2), lampFrameMat);
+                lampGroup.add(fixtureBase);
+
+                // Fluorescent Glass Tube
+                const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.8, 12), lampTubeMat);
+                tube.rotation.x = Math.PI / 2;
+                tube.position.y = -0.08;
+                lampGroup.add(tube);
+
+                // Point Light REDUCED BY 50%: 5.5 -> 2.75
+                const pLight = new THREE.PointLight(0xc2f0d5, 2.75, 18);
+                pLight.position.y = -0.25;
+                lampGroup.add(pLight);
+
+                corridorGroup.add(lampGroup);
+
+                fluorescentLamps.push({
+                    light: pLight,
+                    tube: tube,
+                    baseIntensity: 2.75,
+                    flickerTimer: Math.random() * 10
+                });
+            }
+
+            // Classroom Sliding Doors along walls every 15m
+            const doorSpacing = 15.0;
+            const doorFrameMat = new THREE.MeshStandardMaterial({ color: 0x121a15, roughness: 0.6 });
+            const doorMat = new THREE.MeshStandardMaterial({ color: 0x241d18, roughness: 0.7 }); // Wooden classroom sliding door
+            const glassMat = new THREE.MeshStandardMaterial({ color: 0x050a07, opacity: 0.9, transparent: true });
+
+            for (let z = 0; z >= -CORRIDOR_LENGTH; z -= doorSpacing) {
+                // Left Classroom Door
+                const doorL = new THREE.Group();
+                doorL.position.set(-CORRIDOR_WIDTH / 2 + 0.08, 1.2, z);
+
+                const doorBodyL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.3, 1.5), doorMat);
+                doorL.add(doorBodyL);
+
+                const windowL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.8, 0.9), glassMat);
+                windowL.position.set(0, 0.4, 0);
+                doorL.add(windowL);
+
+                corridorGroup.add(doorL);
+
+                // Right Classroom Door
+                const doorR = new THREE.Group();
+                doorR.position.set(CORRIDOR_WIDTH / 2 - 0.08, 1.2, z - 7.5);
+
+                const doorBodyR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.3, 1.5), doorMat);
+                doorR.add(doorBodyR);
+
+                const windowR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.8, 0.9), glassMat);
+                windowR.position.set(0, 0.4, 0);
+                doorR.add(windowR);
+
+                corridorGroup.add(doorR);
+            }
+
+            scene.add(corridorGroup);
+        }
+
+        function buildDetailedHumanoidSuspect() {
+            const suspectGroup = new THREE.Group();
+
+            const darkUniformMat = new THREE.MeshStandardMaterial({ color: 0x151d18, roughness: 0.7 });
+            const paleSkinMat = new THREE.MeshStandardMaterial({ color: 0xb3c2b8, roughness: 0.8 });
+            const redEyeMat = new THREE.MeshStandardMaterial({ color: 0xff0000, emissive: 0xff0000, emissiveIntensity: 2.5 });
+
+            // Torso (Dark school uniform jacket)
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.7, 0.28), darkUniformMat);
+            torso.position.y = 1.15;
+            suspectGroup.add(torso);
+
+            // Head (Pale creepy head)
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 16), paleSkinMat);
+            head.position.set(0, 1.64, 0);
+            suspect.head = head;
+            suspectGroup.add(head);
+
+            // Glowing Red Eyes
+            const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), redEyeMat);
+            leftEye.position.set(-0.07, 1.67, -0.18);
+            suspectGroup.add(leftEye);
+
+            const rightEye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), redEyeMat);
+            rightEye.position.set(0.07, 1.67, -0.18);
+            suspectGroup.add(rightEye);
+
+            // Left Arm
+            suspect.leftArm = new THREE.Group();
+            suspect.leftArm.position.set(-0.33, 1.42, 0);
+            const lArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.55, 12), darkUniformMat);
+            lArmMesh.position.y = -0.25;
+            suspect.leftArm.add(lArmMesh);
+            suspectGroup.add(suspect.leftArm);
+
+            // Right Arm
+            suspect.rightArm = new THREE.Group();
+            suspect.rightArm.position.set(0.33, 1.42, 0);
+            const rArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.55, 12), darkUniformMat);
+            rArmMesh.position.y = -0.25;
+            suspect.rightArm.add(rArmMesh);
+            suspectGroup.add(suspect.rightArm);
+
+            // Left Leg
+            suspect.leftLeg = new THREE.Group();
+            suspect.leftLeg.position.set(-0.15, 0.82, 0);
+            const lLegMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.065, 0.65, 12), darkUniformMat);
+            lLegMesh.position.y = -0.3;
+            suspect.leftLeg.add(lLegMesh);
+            suspectGroup.add(suspect.leftLeg);
+
+            // Right Leg
+            suspect.rightLeg = new THREE.Group();
+            suspect.rightLeg.position.set(0.15, 0.82, 0);
+            const rLegMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.065, 0.65, 12), darkUniformMat);
+            rLegMesh.position.y = -0.3;
+            suspect.rightLeg.add(rLegMesh);
+            suspectGroup.add(suspect.rightLeg);
+
+            suspect.mesh = suspectGroup;
+            suspect.mesh.position.set(suspect.x, suspect.y, suspect.z);
+            scene.add(suspect.mesh);
+        }
+
+        function buildPortal() {
+            const portalGroup = new THREE.Group();
+            const portalGeo = new THREE.TorusGeometry(2.8, 0.3, 16, 32);
+            const portalMat = new THREE.MeshBasicMaterial({ color: 0x10b981, wireframe: true });
+            portalMesh = new THREE.Mesh(portalGeo, portalMat);
+            portalMesh.position.y = 1.8;
+
+            const portalLight = new THREE.PointLight(0x10b981, 4.0, 40); // 50% reduced light
+            portalLight.position.set(0, 1.8, 0);
+            portalGroup.add(portalLight);
+            portalGroup.add(portalMesh);
+
+            portalGroup.position.set(0, 0, -CORRIDOR_LENGTH);
+            scene.add(portalGroup);
+        }
+
+        function setupEventListeners() {
+            window.addEventListener('keydown', (e) => {
+                const code = e.code.toLowerCase();
+                if (code === 'keyw') keys.w = true;
+                if (code === 'keya') keys.a = true;
+                if (code === 'keys') keys.s = true;
+                if (code === 'keyd') keys.d = true;
+                if (e.shiftKey || code === 'shiftleft' || code === 'shiftright') keys.shift = true;
+                if (code === 'space') keys.space = true;
+                if (e.ctrlKey || code === 'controlleft' || code === 'controlright') keys.ctrl = true;
+            });
+
+            window.addEventListener('keyup', (e) => {
+                const code = e.code.toLowerCase();
+                if (code === 'keyw') keys.w = false;
+                if (code === 'keya') keys.a = false;
+                if (code === 'keys') keys.s = false;
+                if (code === 'keyd') keys.d = false;
+                if (!e.shiftKey) keys.shift = false;
+                if (code === 'space') keys.space = false;
+                if (!e.ctrlKey) keys.ctrl = false;
+            });
+        }
+
+        function setDifficulty(diff) {
+            selectedDifficulty = diff;
+            ['easy', 'normal', 'hard'].forEach(d => {
+                const btn = document.getElementById(`diff-${d}`);
+                btn.classList.remove('border-red-700', 'bg-red-950/40', 'text-white');
+                btn.classList.add('border-emerald-900', 'text-gray-300');
+            });
+
+            const activeBtn = document.getElementById(`diff-${diff}`);
+            activeBtn.classList.remove('border-emerald-900', 'text-gray-300');
+            activeBtn.classList.add('border-red-700', 'bg-red-950/40', 'text-white');
+
+            if (diff === 'easy') suspect.speed = 45.2;
+            else if (diff === 'normal') suspect.speed = 45.75;
+            else if (diff === 'hard') suspect.speed = 46.3;
+        }
+
+        function updateBestRecordUI() {
+            const bestEl = document.getElementById('best-record');
+            if (bestTime !== null) {
+                bestEl.innerText = `최고 포획 성공 시간: ${formatTime(bestTime)}`;
+            } else {
+                bestEl.innerText = `최고 포획 성공 시간: 없음`;
+            }
+        }
+
+        function playCreepyAudio() {
+            try {
+                if (!audioCtx) {
+                    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+            } catch (e) {
+                console.log("Audio not supported");
+            }
+        }
+
+        function startChaseGame() {
+            playCreepyAudio();
+            document.body.classList.remove('eyes-closed');
+            document.getElementById('main-menu').classList.add('opacity-0', 'pointer-events-none');
+            document.getElementById('game-hud').classList.remove('hidden');
+            document.getElementById('result-screen').classList.add('hidden');
+
+            player.x = 0;
+            player.y = 0;
+            player.z = 0;
+            player.vy = 0;
+            player.isGrounded = true;
+
+            suspect.x = 0;
+            suspect.y = 0;
+            suspect.z = -15.0;
+            if (suspect.mesh) suspect.mesh.visible = true;
+
+            chaseElapsedTime = 0;
+            startCountTimer = 1.0;
+            playerCanMove = false;
+            isGameRunning = true;
+
+            document.getElementById('start-warning').classList.remove('hidden');
+            clock.start();
+        }
+
+        function restartChaseGame() {
+            document.body.classList.remove('eyes-closed');
+            startChaseGame();
+        }
+
+        function showMainMenu() {
+            document.body.classList.remove('eyes-closed');
+            isGameRunning = false;
+            document.getElementById('main-menu').classList.remove('opacity-0', 'pointer-events-none');
+            document.getElementById('game-hud').classList.add('hidden');
+            document.getElementById('result-screen').classList.add('hidden');
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const delta = Math.min(clock.getDelta(), 0.1);
+
+            if (isGameRunning) {
+                if (startCountTimer > 0) {
+                    startCountTimer -= delta;
+                    if (startCountTimer <= 0) {
+                        playerCanMove = true;
+                        document.getElementById('start-warning').classList.add('hidden');
+                    }
+                } else {
+                    chaseElapsedTime += delta;
+                }
+
+                // 1. Fluorescent Light Flickering Effect
+                fluorescentLamps.forEach((lamp, idx) => {
+                    lamp.flickerTimer += delta * (1 + idx * 0.2);
+                    // Occasional scary flicker
+                    if (Math.sin(lamp.flickerTimer * 12) > 0.88) {
+                        lamp.light.intensity = lamp.baseIntensity * 0.15; // Dims down further during flicker
+                    } else {
+                        lamp.light.intensity = lamp.baseIntensity;
+                    }
+                });
+
+                // 2. Suspect Motion & Limb Animation
+                suspect.z -= suspect.speed * delta;
+                if (suspect.mesh) {
+                    suspect.mesh.position.set(suspect.x, suspect.y, suspect.z);
+
+                    const limbAngle = Math.sin(chaseElapsedTime * 20) * 0.75;
+                    if (suspect.leftArm && suspect.rightArm && suspect.leftLeg && suspect.rightLeg) {
+                        suspect.leftArm.rotation.x = limbAngle;
+                        suspect.rightArm.rotation.x = -limbAngle;
+                        suspect.leftLeg.rotation.x = -limbAngle;
+                        suspect.rightLeg.rotation.x = limbAngle;
+                    }
+                }
+
+                // 3. Player Movement & Physics
+                if (playerCanMove) {
+                    let currentSpeed = keys.ctrl ? player.slideSpeed : player.speed;
+
+                    if (keys.w) {
+                        player.z -= currentSpeed * delta;
+                    } else if (keys.s) {
+                        player.z += (currentSpeed * 0.5) * delta;
+                    }
+
+                    if (keys.a) player.x -= 5.5 * delta;
+                    if (keys.d) player.x += 5.5 * delta;
+
+                    // Bound strictly within the school corridor walls
+                    player.x = Math.max(-2.0, Math.min(2.0, player.x));
+                    player.z = Math.min(0, Math.max(-CORRIDOR_LENGTH, player.z));
+
+                    // FOV adjustment
+                    if (keys.shift && keys.w) {
+                        camera.fov = THREE.MathUtils.lerp(camera.fov, 85, delta * 8);
+                    } else {
+                        camera.fov = THREE.MathUtils.lerp(camera.fov, 75, delta * 8);
+                    }
+                    camera.updateProjectionMatrix();
+
+                    // Jump Physics
+                    if (keys.space && player.isGrounded) {
+                        player.vy = player.jumpForce;
+                        player.isGrounded = false;
+                    }
+
+                    if (!player.isGrounded) {
+                        player.vy -= 22.0 * delta;
+                        player.y += player.vy * delta;
+
+                        if (player.y <= 0) {
+                            player.y = 0;
+                            player.vy = 0;
+                            player.isGrounded = true;
+                        }
+                    }
+                }
+
+                // 4. Camera Position & Head Bobbing
+                const isMoving = (keys.w || keys.s || keys.a || keys.d) && playerCanMove;
+                if (isMoving && player.isGrounded) {
+                    player.runBob += delta * (keys.shift ? 24 : 18);
+                }
+
+                const currentEyeY = (keys.ctrl && keys.w) ? player.slideEyeHeight : player.eyeHeight;
+                const bobY = Math.sin(player.runBob) * (keys.shift ? 0.08 : 0.05);
+
+                camera.position.set(player.x, currentEyeY + player.y + bobY, player.z);
+                
+                const lookTarget = new THREE.Vector3(player.x, currentEyeY + player.y, player.z - 20.0);
+                camera.lookAt(lookTarget);
+
+                // 5. First Person Arm Swing
+                if (leftArm && rightArm) {
+                    if (isMoving) {
+                        const freq = keys.shift ? 26 : 18;
+                        leftArm.position.y = -0.28 + Math.sin(chaseElapsedTime * freq) * 0.08;
+                        leftArm.position.z = -0.42 + Math.cos(chaseElapsedTime * freq) * 0.10;
+
+                        rightArm.position.y = -0.28 - Math.sin(chaseElapsedTime * freq) * 0.08;
+                        rightArm.position.z = -0.42 - Math.cos(chaseElapsedTime * freq) * 0.10;
+                    } else {
+                        leftArm.position.lerp(new THREE.Vector3(-0.35, -0.28, -0.42), delta * 10);
+                        rightArm.position.lerp(new THREE.Vector3(0.35, -0.28, -0.42), delta * 10);
+                    }
+                }
+
+                if (portalMesh) portalMesh.rotation.z += delta * 2.5;
+
+                // 6. Distance & UI Updates
+                const distanceToSuspect = Math.abs(player.z - suspect.z);
+                const distanceToPortal = Math.abs(CORRIDOR_LENGTH + player.z);
+
+                document.getElementById('distance-display').innerText = `${distanceToSuspect.toFixed(1)} m`;
+                document.getElementById('time-display').innerText = formatTime(chaseElapsedTime);
+                document.getElementById('portal-dist-display').innerText = `${distanceToPortal.toFixed(0)} m`;
+
+                // 7. Win / Loss Conditions
+                if (distanceToSuspect < 2.5 && player.z < -2.0) {
+                    triggerEyeCloseAndEndGame(true, "도주자 검거 성공!");
+                }
+                else {
+                    // 용의자가 먼저 포탈에 들어가면 용의자만 사라지고 눈은 감기지 않음
+                    if (suspect.z <= -CORRIDOR_LENGTH) {
+                        if (suspect.mesh) suspect.mesh.visible = false;
+                    }
+
+                    // 내가(플레이어가) 직접 포탈에 들어갔을 때만 눈이 감김
+                    if (player.z <= -CORRIDOR_LENGTH + 2.0) {
+                        triggerEyeCloseAndEndGame(false, "용의자 도주 성공");
+                    }
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        function triggerEyeCloseAndEndGame(isWin, titleText) {
+            if (!isGameRunning) return;
+            isGameRunning = false;
+            document.body.classList.add('eyes-closed');
+
+            setTimeout(() => {
+                endGame(isWin, titleText);
+            }, 800);
+        }
+
+        function endGame(isWin, titleText) {
+            isGameRunning = false;
+
+            const resScreen = document.getElementById('result-screen');
+            const resTitle = document.getElementById('result-title');
+            const resDesc = document.getElementById('result-desc');
+            const resIcon = document.getElementById('result-icon');
+            const resIconBox = document.getElementById('result-icon-container');
+
+            if (isWin) {
+                resTitle.innerText = "도주자 검거 성공!";
+                resTitle.className = "text-3xl sm:text-4xl font-black font-creepster tracking-wider text-emerald-400 glow-green";
+                resDesc.innerText = "폐교 복도 속 도주자를 제압하여 포획하는 데 성공했습니다.";
+                resIcon.className = "fa-solid fa-handcuffs";
+                resIconBox.className = "w-20 h-20 mx-auto rounded-full flex items-center justify-center bg-emerald-950/80 border border-emerald-600/50 text-emerald-400 text-4xl";
+
+                if (bestTime === null || chaseElapsedTime < bestTime) {
+                    bestTime = chaseElapsedTime;
+                    localStorage.setItem('horror_school_best', bestTime);
+                    updateBestRecordUI();
+                }
+            } else {
+                resTitle.innerText = titleText || "용의자 도주 성공";
+                resTitle.className = "text-3xl sm:text-4xl font-black font-creepster tracking-wider text-red-500 glow-red";
+                resDesc.innerText = "용의자가 포탈 속으로 들어가 탈출하였습니다.";
+                resIcon.className = "fa-solid fa-ghost";
+                resIconBox.className = "w-20 h-20 mx-auto rounded-full flex items-center justify-center bg-red-950/80 border border-red-600/50 text-red-500 text-4xl";
+            }
+
+            document.getElementById('final-time').innerText = formatTime(chaseElapsedTime);
+            document.getElementById('final-diff').innerText = selectedDifficulty === 'easy' ? '쉬움' : (selectedDifficulty === 'normal' ? '보통' : '어려움');
+
+            resScreen.classList.remove('hidden');
+        }
+
+        function formatTime(seconds) {
+            const mins = Math.floor(seconds / 60);
+            const secs = Math.floor(seconds % 60);
+            const ms = Math.floor((seconds % 1) * 10);
+            return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}.${ms}`;
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+    </script>
+</body>
+</html>
